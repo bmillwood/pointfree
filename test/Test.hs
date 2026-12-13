@@ -10,6 +10,7 @@ import Plugin.Pl.PrettyPrinter
 import Plugin.Pl.Optimize
 
 import Data.Char (isSpace)
+import qualified Data.Map as M
 
 import System.IO (hSetBuffering, stdout, BufferMode(NoBuffering))
 import System.Environment (getArgs)
@@ -44,8 +45,11 @@ instance Arbitrary Pattern where
   shrink (PTuple p q) = [p,q] ++ map (PTuple p) (shrink q) ++ map (flip PTuple q) (shrink p)
 
 arbVar :: Gen Expr
-arbVar = oneof [(Var Pref . return) `fmap` choose ('a','z'), 
-                (Var Inf .  return) `fmap` elements "!#$%^*./-+:?<>&"]
+arbVar = oneof [(Var Pref . return) `fmap` choose ('a','z'),
+                -- operators with various fixities, so that round-tripping
+                -- exercises the pretty-printer's choice of parentheses, plus
+                -- some with no declared fixity
+                Var Inf `fmap` elements (M.keys fixityMap ++ ["?", "<?>"])]
 
 propRoundTrip :: Expr -> Bool
 propRoundTrip e = Right (TLE e) == parsePF (prettyExpr e)
@@ -56,11 +60,13 @@ propMonotonic1 e e1 e2 = App e e1 `compare` App e e2 == e1 `compare` e2
 propMonotonic2 :: Expr -> Expr -> Expr -> Bool
 propMonotonic2 e e1 e2 = App e1 e `compare` App e2 e == e1 `compare` e2
 
-qcTests :: IO ()
-qcTests = do
-  quickCheck propRoundTrip
-  quickCheck propMonotonic1
-  quickCheck propMonotonic2
+-- quickCheck doesn't throw on failure, so we have to check the results
+qcTests :: IO Bool
+qcTests = all isSuccess <$> sequence
+  [ quickCheckResult propRoundTrip
+  , quickCheckResult propMonotonic1
+  , quickCheckResult propMonotonic2
+  ]
 
 pf :: String -> IO ()
 pf inp = case parsePF inp of
@@ -199,14 +205,16 @@ roundTripTest e = TestCase $
   assertEqual ("round-trip of " ++ printed) (Right (TLE e)) (parsePF printed)
   where printed = prettyExpr e
 
--- The pretty-printer and parser once used different fixity tables, which
--- propRoundTrip could in principle detect but rarely did. These are cases
--- that were wrong in at least one of them.
+-- Cases where the pretty-printer and parser once disagreed about parentheses,
+-- mostly because they used different fixity tables.
 roundTripTests :: Test
 roundTripTests = TestList [
   roundTripTest (infixApp "+" (infixApp "<$>" (var "f") (var "g")) (var "x")),
   roundTripTest (infixApp "%" (infixApp "*" (var "a") (var "b")) (var "c")),
-  roundTripTest (infixApp "+" (infixApp "elem" (var "a") (var "b")) (var "c"))
+  roundTripTest (infixApp "+" (infixApp "elem" (var "a") (var "b")) (var "c")),
+  -- found by propRoundTrip once it was given operators with these fixities
+  roundTripTest (infixApp "on" (Lambda (PVar "x") (var "x")) (var "y")),
+  roundTripTest (infixApp "<$>" (infixApp "elem" (var "a") (var "b")) (var "c"))
   ]
   where
     var = Var Pref
@@ -236,6 +244,6 @@ pfloop = do
 doTests :: IO ()
 doTests = do
   Counts{ errors = es, failures = fs } <- runTestTT (TestList [unitTests, roundTripTests])
-  qcTests
-  when (es > 0 || fs > 0) $ exitFailure
+  qcOk <- qcTests
+  when (es > 0 || fs > 0 || not qcOk) $ exitFailure
   return ()

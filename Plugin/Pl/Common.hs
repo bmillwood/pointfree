@@ -1,7 +1,7 @@
 module Plugin.Pl.Common (
         Fixity(..), Expr(..), Pattern(..), Decl(..), TopLevel(..),
         bt, sizeExpr, mapTopLevel, mapTopLevel', getExpr,
-        fixities, fixityMap, lookupFix, minPrec, maxPrec,
+        fixities, fixityMap, lookupFix,
         comp, flip', id', const', scomb, cons, nil, fix', if', readM,
         makeList, getList,
         Assoc(..),
@@ -99,10 +99,6 @@ getList e = ([],e)
 
 bt :: a
 bt = undefined
-
-minPrec, maxPrec :: Int
-maxPrec = 10
-minPrec = 0
 
 -- Shared by the parser and the pretty-printer, so that they agree.
 fixities :: [HSE.Fixity]
