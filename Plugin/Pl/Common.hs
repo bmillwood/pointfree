@@ -1,7 +1,7 @@
 module Plugin.Pl.Common (
         Fixity(..), Expr(..), Pattern(..), Decl(..), TopLevel(..),
         bt, sizeExpr, mapTopLevel, mapTopLevel', getExpr,
-        operators, reservedOps, lookupOp, lookupFix, minPrec, maxPrec,
+        fixities, fixityMap, lookupFix, minPrec, maxPrec,
         comp, flip', id', const', scomb, cons, nil, fix', if', readM,
         makeList, getList,
         Assoc(..),
@@ -20,6 +20,7 @@ import Control.Monad
 import Control.Arrow (first, second, (***), (&&&), (|||), (+++))
 
 import Language.Haskell.Exts (Assoc(..))
+import qualified Language.Haskell.Exts as HSE
 
 import GHC.Base (assert)
 
@@ -99,42 +100,25 @@ getList e = ([],e)
 bt :: a
 bt = undefined
 
-shift, minPrec, maxPrec :: Int
-shift = 0
-maxPrec = shift + 10
+minPrec, maxPrec :: Int
+maxPrec = 10
 minPrec = 0
 
--- operator precedences are needed both for parsing and prettyprinting
-operators :: [[(String, (Assoc (), Int))]]
-operators = (map . map . second . second $ (+shift))
-  [[inf "." (AssocRight ()) 9, inf "!!" (AssocLeft ()) 9],
-   [inf name (AssocRight ()) 8 | name <- ["^", "^^", "**"]],
-   [inf name (AssocLeft ()) 7
-     | name <- ["*", "/", "`quot`", "`rem`", "`div`", "`mod`", ":%", "%"]],
-   [inf name (AssocLeft ()) 6  | name <- ["+", "-"]],
-   [inf name (AssocRight ()) 5 | name <- [":", "++"]],
-   [inf name (AssocNone ()) 4
-     | name <- ["==", "/=", "<", "<=", ">=", ">", "`elem`", "`notElem`"]],
-   [inf "&&" (AssocRight ()) 3],
-   [inf "||" (AssocRight ()) 2],
-   [inf ">>" (AssocLeft ()) 1, inf ">>=" (AssocLeft ()) 1, inf "=<<" (AssocRight ()) 1],
-   [inf name (AssocRight ()) 0 | name <- ["$", "$!", "`seq`"]]
-  ] where
-  inf name assoc fx = (name, (assoc, fx))
+-- Shared by the parser and the pretty-printer, so that they agree.
+fixities :: [HSE.Fixity]
+fixities = HSE.baseFixities
 
-reservedOps :: [String]
-reservedOps = ["->", "..", "="]
-
-opFM :: M.Map String (Assoc (), Int)
-opFM = (M.fromList $ concat operators)
-
-lookupOp :: String -> Maybe (Assoc (), Int)
-lookupOp k = M.lookup k opFM
+fixityMap :: M.Map String (Assoc (), Int)
+fixityMap = M.fromList
+  [ (nameString name, (assoc, prec))
+  | HSE.Fixity assoc prec (HSE.UnQual _ name) <- fixities
+  ]
+  where
+    nameString (HSE.Ident _ s) = s
+    nameString (HSE.Symbol _ s) = s
 
 lookupFix :: String -> (Assoc (), Int)
-lookupFix str = case lookupOp $ str of
-  Nothing -> ((AssocLeft ()), 9 + shift)
-  Just x  -> x
+lookupFix str = M.findWithDefault (AssocLeft (), 9) str fixityMap
 
 -- This was previously generalized to Monad, but now the right type is MonadFail,
 -- but different versions of GHC need different imports / constraints, but we only

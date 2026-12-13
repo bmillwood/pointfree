@@ -87,7 +87,8 @@ hseToPattern pat = case pat of
 parseMode :: HSE.ParseMode
 parseMode =
   HSE.defaultParseMode{
-      HSE.extensions = [HSE.EnableExtension HSE.UnicodeSyntax]
+      HSE.extensions = [HSE.EnableExtension HSE.UnicodeSyntax],
+      HSE.fixities = Just fixities
     }
 
 parsePF :: String -> Either String TopLevel

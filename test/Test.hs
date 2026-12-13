@@ -199,16 +199,13 @@ roundTripTest e = TestCase $
   assertEqual ("round-trip of " ++ printed) (Right (TLE e)) (parsePF printed)
   where printed = prettyExpr e
 
--- The pretty-printer uses the fixity table in Plugin.Pl.Common, while the
--- parser uses haskell-src-exts' own, so operators the two disagree on don't
--- round-trip. propRoundTrip can in principle find these but rarely does.
+-- The pretty-printer and parser once used different fixity tables, which
+-- propRoundTrip could in principle detect but rarely did. These are cases
+-- that were wrong in at least one of them.
 roundTripTests :: Test
 roundTripTests = TestList [
-  -- <$> is infixl 4, but missing from our table, so printed as if infixl 9
   roundTripTest (infixApp "+" (infixApp "<$>" (var "f") (var "g")) (var "x")),
-  -- % is infixl 7 in our table, but missing from haskell-src-exts' default
   roundTripTest (infixApp "%" (infixApp "*" (var "a") (var "b")) (var "c")),
-  -- our table has an entry for "`elem`", but the parser produces "elem"
   roundTripTest (infixApp "+" (infixApp "elem" (var "a") (var "b")) (var "c"))
   ]
   where
