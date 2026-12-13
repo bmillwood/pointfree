@@ -4,26 +4,6 @@ import Plugin.Pl.Common
 
 import qualified Language.Haskell.Exts as HSE
 
-todo :: (Functor e, Show (e ())) => e a -> r
-todo thing = error ("pointfree: not supported: " ++ show (fmap (const ()) thing))
-
-nameString :: HSE.Name a -> (Fixity, String)
-nameString (HSE.Ident _ s) = (Pref, s)
-nameString (HSE.Symbol _ s) = (Inf, s)
-
-qnameString :: HSE.QName a -> (Fixity, String)
-qnameString (HSE.Qual _ m n) = fmap ((HSE.prettyPrint m ++ ".") ++) (nameString n)
-qnameString (HSE.UnQual _ n) = nameString n
-qnameString (HSE.Special _ sc) = case sc of
-  HSE.UnitCon _ -> (Pref, "()")
-  HSE.ListCon _ -> (Pref, "[]")
-  HSE.FunCon _ -> (Inf, "->")
-  HSE.TupleCon _ HSE.Boxed n -> (Inf, replicate (n-1) ',')
-  HSE.TupleCon{} -> todo sc
-  HSE.Cons _ -> (Inf, ":")
-  HSE.UnboxedSingleCon{} -> todo sc
-  HSE.ExprHole{} -> todo sc
-
 opString :: HSE.QOp a -> (Fixity, String)
 opString (HSE.QVarOp _ qn) = qnameString qn
 opString (HSE.QConOp _ qn) = qnameString qn

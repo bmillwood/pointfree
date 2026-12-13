@@ -47,9 +47,16 @@ instance Arbitrary Pattern where
 arbVar :: Gen Expr
 arbVar = oneof [(Var Pref . return) `fmap` choose ('a','z'),
                 -- operators with various fixities, so that round-tripping
-                -- exercises the pretty-printer's choice of parentheses, plus
-                -- some with no declared fixity
-                Var Inf `fmap` elements (M.keys fixityMap ++ ["?", "<?>"])]
+                -- exercises the pretty-printer's choice of parentheses
+                Var Inf `fmap` elements (M.keys fixityMap ++ undeclaredOperators)]
+
+undeclaredOperators :: [String]
+undeclaredOperators = ["?", "<?>"]
+
+undeclaredOperatorsTest :: Test
+undeclaredOperatorsTest = TestCase $
+  assertEqual "undeclaredOperators with a declared fixity"
+    [] (filter (`M.member` fixityMap) undeclaredOperators)
 
 propRoundTrip :: Expr -> Bool
 propRoundTrip e = Right (TLE e) == parsePF (prettyExpr e)
@@ -60,7 +67,6 @@ propMonotonic1 e e1 e2 = App e e1 `compare` App e e2 == e1 `compare` e2
 propMonotonic2 :: Expr -> Expr -> Expr -> Bool
 propMonotonic2 e e1 e2 = App e1 e `compare` App e2 e == e1 `compare` e2
 
--- quickCheck doesn't throw on failure, so we have to check the results
 qcTests :: IO Bool
 qcTests = all isSuccess <$> sequence
   [ quickCheckResult propRoundTrip
@@ -205,8 +211,8 @@ roundTripTest e = TestCase $
   assertEqual ("round-trip of " ++ printed) (Right (TLE e)) (parsePF printed)
   where printed = prettyExpr e
 
--- Cases where the pretty-printer and parser once disagreed about parentheses,
--- mostly because they used different fixity tables.
+-- Round-trip tests for specific expressions, complementing propRoundTrip.
+-- Mostly regression tests for parenthesisation bugs.
 roundTripTests :: Test
 roundTripTests = TestList [
   roundTripTest (infixApp "+" (infixApp "<$>" (var "f") (var "g")) (var "x")),
@@ -243,7 +249,7 @@ pfloop = do
 
 doTests :: IO ()
 doTests = do
-  Counts{ errors = es, failures = fs } <- runTestTT (TestList [pointfreeTests, roundTripTests])
+  Counts{ errors = es, failures = fs } <- runTestTT (TestList [pointfreeTests, roundTripTests, undeclaredOperatorsTest])
   qcOk <- qcTests
   when (es > 0 || fs > 0 || not qcOk) $ exitFailure
   return ()

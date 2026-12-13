@@ -2,6 +2,7 @@ module Plugin.Pl.Common (
         Fixity(..), Expr(..), Pattern(..), Decl(..), TopLevel(..),
         bt, sizeExpr, mapTopLevel, mapTopLevel', getExpr,
         fixities, fixityMap, lookupFix,
+        todo, nameString, qnameString,
         comp, flip', id', const', scomb, cons, nil, fix', if', readM,
         makeList, getList,
         Assoc(..),
@@ -100,19 +101,38 @@ getList e = ([],e)
 bt :: a
 bt = undefined
 
+todo :: (Functor e, Show (e ())) => e a -> r
+todo thing = error ("pointfree: not supported: " ++ show (fmap (const ()) thing))
+
+nameString :: HSE.Name a -> (Fixity, String)
+nameString (HSE.Ident _ s) = (Pref, s)
+nameString (HSE.Symbol _ s) = (Inf, s)
+
+qnameString :: HSE.QName a -> (Fixity, String)
+qnameString (HSE.Qual _ m n) = fmap ((HSE.prettyPrint m ++ ".") ++) (nameString n)
+qnameString (HSE.UnQual _ n) = nameString n
+qnameString (HSE.Special _ sc) = case sc of
+  HSE.UnitCon _ -> (Pref, "()")
+  HSE.ListCon _ -> (Pref, "[]")
+  HSE.FunCon _ -> (Inf, "->")
+  HSE.TupleCon _ HSE.Boxed n -> (Inf, replicate (n-1) ',')
+  HSE.TupleCon{} -> todo sc
+  HSE.Cons _ -> (Inf, ":")
+  HSE.UnboxedSingleCon{} -> todo sc
+  HSE.ExprHole{} -> todo sc
+
 -- Shared by the parser and the pretty-printer, so that they agree.
 fixities :: [HSE.Fixity]
 fixities = HSE.baseFixities
 
 fixityMap :: M.Map String (Assoc (), Int)
 fixityMap = M.fromList
-  [ (nameString name, (assoc, prec))
-  | HSE.Fixity assoc prec (HSE.UnQual _ name) <- fixities
+  [ (snd (qnameString qname), (assoc, prec))
+  | HSE.Fixity assoc prec qname <- fixities
   ]
-  where
-    nameString (HSE.Ident _ s) = s
-    nameString (HSE.Symbol _ s) = s
 
+-- Takes a name as it appears in Var, i.e. as given by qnameString, so without
+-- backticks or parentheses.
 lookupFix :: String -> (Assoc (), Int)
 lookupFix str = M.findWithDefault (AssocLeft (), 9) str fixityMap
 
