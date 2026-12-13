@@ -83,9 +83,9 @@ instance Show SExpr where
   showsPrec p (SApp e1 e2) = showParen (p > maxPrec) $
     showsPrec maxPrec e1 . (' ':) . showsPrec (maxPrec+1) e2
   showsPrec _ (LeftSection fx e) = showParen True $ 
-    showsPrec (snd (lookupFix fx) + 1) e . (' ':) . (getInfName fx++)
+    showsPrec (snd (opPrec fx) + 1) e . (' ':) . (getInfName fx++)
   showsPrec _ (RightSection fx e) = showParen True $ 
-    (getInfName fx++) . (' ':) . showsPrec (snd (lookupFix fx) + 1) e
+    (getInfName fx++) . (' ':) . showsPrec (snd (opPrec fx) + 1) e
   showsPrec _ (Tuple es) = showParen True $
     (concat `id` intersperse ", " (map show es) ++)
   
@@ -99,25 +99,32 @@ instance Show SExpr where
     showsMaybe (((',':) . prettyExpr) `fmap` tn) . (".."++) . 
     showsMaybe (prettyExpr `fmap` to) . (']':)
       where showsMaybe = maybe id (++)
-  showsPrec _ (SLet ds e) = ("let "++) . showString (prettyDecls ds ++ " in ") . shows e
+  showsPrec p (SLet ds e) = showParen (p > minPrec) $
+    ("let "++) . showString (prettyDecls ds ++ " in ") . shows e
 
 
-  showsPrec p (SInfix fx e1 e2) = showParen (p > fixity) $
-    showsPrec f1 e1 . (' ':) . (getInfName fx++) . (' ':) . 
-    showsPrec f2 e2 where
-      fixity = snd $ lookupFix fx
-      (f1, f2) = case fst $ lookupFix fx of
-        AssocRight _ -> (fixity+1, fixity + infixSafe e2 (AssocLeft ()) fixity)
-        AssocLeft _ -> (fixity + infixSafe e1 (AssocRight ()) fixity, fixity+1)
-        AssocNone _ -> (fixity+1, fixity+1)
+  showsPrec p (SInfix fx e1 e2) = showParen (p > prec) $
+    showsPrec leftPrec e1 . (' ':) . (getInfName fx++) . (' ':) .
+    showsPrec rightPrec e2 where
+      (assoc, prec) = opPrec fx
+      -- An operand of the same precedence needs no parentheses only on the
+      -- side the operator associates towards, and only if it associates the
+      -- same way (mixing e.g. infix 4 and infixl 4 is an error).
+      leftPrec  = if assoc == AssocLeft  () && sameFixity e1 then prec else prec + 1
+      rightPrec = if assoc == AssocRight () && sameFixity e2 then prec else prec + 1
+      sameFixity (SInfix fx' _ _) = opPrec fx' == (assoc, prec)
+      sameFixity _ = False
 
-      -- This is a little bit awkward, but at least seems to produce no false
-      -- results anymore
-      infixSafe :: SExpr -> Assoc () -> Int -> Int
-      infixSafe (SInfix fx'' _ _) assoc fx'
-        | lookupFix fx'' == (assoc, fx') = 1
-        | otherwise = 0
-      infixSafe _ _ _ = 0 -- doesn't matter
+-- Precedences for showsPrec: minPrec is the only context where a lambda or let
+-- can go unparenthesised, since it extends as far right as possible. So
+-- operators are shifted up by one, to ensure that even an infixl 0 operator's
+-- left operand is above it. maxPrec is function application.
+minPrec, maxPrec :: Int
+minPrec = 0
+maxPrec = 11
+
+opPrec :: String -> (Assoc (), Int)
+opPrec = second (+ 1) . lookupFix
 
 prettyPrecPattern :: Int -> Pattern -> ShowS
 prettyPrecPattern _ (PVar v) = showString v

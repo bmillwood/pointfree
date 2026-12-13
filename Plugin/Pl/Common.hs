@@ -1,7 +1,8 @@
 module Plugin.Pl.Common (
         Fixity(..), Expr(..), Pattern(..), Decl(..), TopLevel(..),
         bt, sizeExpr, mapTopLevel, mapTopLevel', getExpr,
-        operators, reservedOps, lookupOp, lookupFix, minPrec, maxPrec,
+        fixities, fixityMap, lookupFix,
+        todo, nameString, qnameString,
         comp, flip', id', const', scomb, cons, nil, fix', if', readM,
         makeList, getList,
         Assoc(..),
@@ -20,6 +21,7 @@ import Control.Monad
 import Control.Arrow (first, second, (***), (&&&), (|||), (+++))
 
 import Language.Haskell.Exts (Assoc(..))
+import qualified Language.Haskell.Exts as HSE
 
 import GHC.Base (assert)
 
@@ -99,42 +101,40 @@ getList e = ([],e)
 bt :: a
 bt = undefined
 
-shift, minPrec, maxPrec :: Int
-shift = 0
-maxPrec = shift + 10
-minPrec = 0
+todo :: (Functor e, Show (e ())) => e a -> r
+todo thing = error ("pointfree: not supported: " ++ show (fmap (const ()) thing))
 
--- operator precedences are needed both for parsing and prettyprinting
-operators :: [[(String, (Assoc (), Int))]]
-operators = (map . map . second . second $ (+shift))
-  [[inf "." (AssocRight ()) 9, inf "!!" (AssocLeft ()) 9],
-   [inf name (AssocRight ()) 8 | name <- ["^", "^^", "**"]],
-   [inf name (AssocLeft ()) 7
-     | name <- ["*", "/", "`quot`", "`rem`", "`div`", "`mod`", ":%", "%"]],
-   [inf name (AssocLeft ()) 6  | name <- ["+", "-"]],
-   [inf name (AssocRight ()) 5 | name <- [":", "++"]],
-   [inf name (AssocNone ()) 4
-     | name <- ["==", "/=", "<", "<=", ">=", ">", "`elem`", "`notElem`"]],
-   [inf "&&" (AssocRight ()) 3],
-   [inf "||" (AssocRight ()) 2],
-   [inf ">>" (AssocLeft ()) 1, inf ">>=" (AssocLeft ()) 1, inf "=<<" (AssocRight ()) 1],
-   [inf name (AssocRight ()) 0 | name <- ["$", "$!", "`seq`"]]
-  ] where
-  inf name assoc fx = (name, (assoc, fx))
+nameString :: HSE.Name a -> (Fixity, String)
+nameString (HSE.Ident _ s) = (Pref, s)
+nameString (HSE.Symbol _ s) = (Inf, s)
 
-reservedOps :: [String]
-reservedOps = ["->", "..", "="]
+qnameString :: HSE.QName a -> (Fixity, String)
+qnameString (HSE.Qual _ m n) = fmap ((HSE.prettyPrint m ++ ".") ++) (nameString n)
+qnameString (HSE.UnQual _ n) = nameString n
+qnameString (HSE.Special _ sc) = case sc of
+  HSE.UnitCon _ -> (Pref, "()")
+  HSE.ListCon _ -> (Pref, "[]")
+  HSE.FunCon _ -> (Inf, "->")
+  HSE.TupleCon _ HSE.Boxed n -> (Inf, replicate (n-1) ',')
+  HSE.TupleCon{} -> todo sc
+  HSE.Cons _ -> (Inf, ":")
+  HSE.UnboxedSingleCon{} -> todo sc
+  HSE.ExprHole{} -> todo sc
 
-opFM :: M.Map String (Assoc (), Int)
-opFM = (M.fromList $ concat operators)
+-- Shared by the parser and the pretty-printer, so that they agree.
+fixities :: [HSE.Fixity]
+fixities = HSE.baseFixities
 
-lookupOp :: String -> Maybe (Assoc (), Int)
-lookupOp k = M.lookup k opFM
+fixityMap :: M.Map String (Assoc (), Int)
+fixityMap = M.fromList
+  [ (snd (qnameString qname), (assoc, prec))
+  | HSE.Fixity assoc prec qname <- fixities
+  ]
 
+-- Takes a name as it appears in Var, i.e. as given by qnameString, so without
+-- backticks or parentheses.
 lookupFix :: String -> (Assoc (), Int)
-lookupFix str = case lookupOp $ str of
-  Nothing -> ((AssocLeft ()), 9 + shift)
-  Just x  -> x
+lookupFix str = M.findWithDefault (AssocLeft (), 9) str fixityMap
 
 -- This was previously generalized to Monad, but now the right type is MonadFail,
 -- but different versions of GHC need different imports / constraints, but we only
