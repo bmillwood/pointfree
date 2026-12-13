@@ -194,8 +194,29 @@ unitTests = TestList [
   unitTest "f = \\x → x" ["f = id"]
   ]
 
+roundTripTest :: Expr -> Test
+roundTripTest e = TestCase $
+  assertEqual ("round-trip of " ++ printed) (Right (TLE e)) (parsePF printed)
+  where printed = prettyExpr e
+
+-- The pretty-printer uses the fixity table in Plugin.Pl.Common, while the
+-- parser uses haskell-src-exts' own, so operators the two disagree on don't
+-- round-trip. propRoundTrip can in principle find these but rarely does.
+roundTripTests :: Test
+roundTripTests = TestList [
+  -- <$> is infixl 4, but missing from our table, so printed as if infixl 9
+  roundTripTest (infixApp "+" (infixApp "<$>" (var "f") (var "g")) (var "x")),
+  -- % is infixl 7 in our table, but missing from haskell-src-exts' default
+  roundTripTest (infixApp "%" (infixApp "*" (var "a") (var "b")) (var "c")),
+  -- our table has an entry for "`elem`", but the parser produces "elem"
+  roundTripTest (infixApp "+" (infixApp "elem" (var "a") (var "b")) (var "c"))
+  ]
+  where
+    var = Var Pref
+    infixApp op l r = Var Inf op `App` l `App` r
+
 main :: IO ()
-main = do 
+main = do
   hSetBuffering stdout NoBuffering
   args <- getArgs
   case args of
@@ -217,7 +238,7 @@ pfloop = do
 
 doTests :: IO ()
 doTests = do
-  Counts{ errors = es, failures = fs } <- runTestTT unitTests
+  Counts{ errors = es, failures = fs } <- runTestTT (TestList [unitTests, roundTripTests])
   qcTests
   when (es > 0 || fs > 0) $ exitFailure
   return ()
