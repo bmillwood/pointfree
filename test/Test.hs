@@ -212,13 +212,12 @@ roundTripTest e = TestCase $
   where printed = prettyExpr e
 
 -- Round-trip tests for specific expressions, complementing propRoundTrip.
--- Mostly regression tests for parenthesisation bugs.
 roundTripTests :: Test
 roundTripTests = TestList [
+  -- Regression tests for parenthesisation bugs.
   roundTripTest (infixApp "+" (infixApp "<$>" (var "f") (var "g")) (var "x")),
   roundTripTest (infixApp "%" (infixApp "*" (var "a") (var "b")) (var "c")),
   roundTripTest (infixApp "+" (infixApp "elem" (var "a") (var "b")) (var "c")),
-  -- found by propRoundTrip once it was given operators with these fixities
   roundTripTest (infixApp "on" (Lambda (PVar "x") (var "x")) (var "y")),
   roundTripTest (infixApp "<$>" (infixApp "elem" (var "a") (var "b")) (var "c"))
   ]

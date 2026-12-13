@@ -1,5 +1,6 @@
 Unreleased:
-* The parser and pretty-printer now share haskell-src-exts' fixities for operators in base, fixing some missing or incorrect parentheses in output
+* Use baseFixities from haskell-src-exts for parsing and pretty-printing, fixing some roundtrip bugs (PR #66)
+* Fix some missing parentheses around lambda, let, and operator sections (also PR #66)
 
 v1.1.1.12:
 * Dependency update for GHC 9.8.2 + libraries (PR #45, thanks fgaz)
