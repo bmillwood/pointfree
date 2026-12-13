@@ -117,7 +117,7 @@ operators = (map . map . second . second $ (+shift))
      | name <- ["==", "/=", "<", "<=", ">=", ">", "`elem`", "`notElem`"]],
    [inf "&&" (AssocRight ()) 3],
    [inf "||" (AssocRight ()) 2],
-   [inf ">>" (AssocLeft ()) 1, inf ">>=" (AssocLeft ()) 1, inf "=<<" (AssocRight ()) 1],
+   [inf ">>" (AssocLeft ()) 1, inf ">>=" (AssocLeft ()) 1, inf "=<<" (AssocRight ()) 1, inf "&" (AssocLeft ()) 1],
    [inf name (AssocRight ()) 0 | name <- ["$", "$!", "`seq`"]]
   ] where
   inf name assoc fx = (name, (assoc, fx))

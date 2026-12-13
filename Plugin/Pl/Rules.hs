@@ -163,12 +163,12 @@ idE, flipE, bindE, extE, returnE, consE, appendE, nilE, foldrE, foldlE, fstE,
   sndE, dollarE, constE, uncurryE, curryE, compE, headE, tailE, sE, commaE, 
   fixE, foldl1E, notE, equalsE, nequalsE, plusE, multE, zeroE, oneE, lengthE, 
   sumE, productE, concatE, concatMapE, joinE, mapE, fmapE, fmapIE, subtractE, 
-  minusE, liftME, apE, liftM2E, seqME, zipE, zipWithE, 
+  minusE, liftME, apE, liftM2E, seqME, zipE, zipWithE, ampE,
   crossE, firstE, secondE, andE, orE, allE, anyE :: MExpr
 idE        = Quote $ Var Pref "id"
 flipE      = Quote $ Var Pref "flip"
 constE     = Quote $ Var Pref "const"
-compE      = Quote $ Var Inf "."
+compE      = Quote $ Var Inf  "."
 sE         = Quote $ Var Pref "ap"
 fixE       = Quote $ Var Pref "fix"
 bindE      = Quote $ Var Inf  ">>="
@@ -219,7 +219,7 @@ andE       = Quote $ Var Pref "and"
 orE        = Quote $ Var Pref "or"
 allE       = Quote $ Var Pref "all"
 anyE       = Quote $ Var Pref "any"
-
+ampE       = Quote $ Var Inf  "&"
 
 
 a, c :: MExpr -> MExpr -> MExpr
@@ -336,7 +336,8 @@ simplifies = Or [
   -- flip (=<<) --> (>>=)
   rr0 (flipE `a` extE)
       bindE,
-
+  -- flip id --> (&)
+  rr (flipE `a` idE) (ampE),
   -- TODO: Think about map/fmap
   -- fmap id --> id
   rr (fmapE `a` idE)
